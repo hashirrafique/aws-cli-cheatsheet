@@ -1,0 +1,24 @@
+# .gitignore for AWS CLI Cheatsheet
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Sensitive files — NEVER commit these!
+*.pem
+*.key
+*.env
+.env*
+credentials
+aws-credentials.txt
+
+# Temporary files
+*.log
+*.tmp
