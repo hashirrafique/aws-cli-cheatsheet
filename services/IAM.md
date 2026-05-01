@@ -16,24 +16,25 @@
 ## Users
 
 ```bash
-# Create a new IAM user
+# Create a new IAM user (no permissions by default)
 aws iam create-user --user-name <username>
 
-# List all IAM users
+# List all IAM users in your AWS account
 aws iam list-users
 
-# Get user details
+# Get details about a specific user
 aws iam get-user --user-name <username>
 
-# Add user to a group
+# Add a user to a group (user inherits the group's permissions)
 aws iam add-user-to-group \
   --user-name <username> \
   --group-name <group-name>
 
-# Delete user
+# Permanently delete a user (must remove access keys, policies first)
 aws iam delete-user --user-name <username>
 
-# Enable console login with a password
+# Enable AWS Console login for the user with a temporary password
+# --password-reset-required: forces them to change password on first login
 aws iam create-login-profile \
   --user-name <username> \
   --password <TempPassword123!> \
@@ -45,21 +46,22 @@ aws iam create-login-profile \
 ## Groups
 
 ```bash
-# Create a group
+# Create a group — groups make it easy to apply the same permissions to multiple users
 aws iam create-group --group-name <group-name>
 
-# List all groups
+# List all IAM groups
 aws iam list-groups
 
-# Attach a managed policy to a group
+# Attach a pre-built AWS managed policy to the group
+# AdministratorAccess: full access to ALL AWS services (use with caution!)
 aws iam attach-group-policy \
   --group-name <group-name> \
   --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
 
-# List users in a group
+# See which users are in a group
 aws iam get-group --group-name <group-name>
 
-# Delete a group
+# Delete a group (remove all users and policies from it first)
 aws iam delete-group --group-name <group-name>
 ```
 
@@ -68,7 +70,8 @@ aws iam delete-group --group-name <group-name>
 ## Roles
 
 ```bash
-# Create an EC2 role (lets EC2 call AWS services)
+# Create a role that EC2 instances can assume
+# The trust policy defines WHO can use this role (here: EC2 service)
 aws iam create-role \
   --role-name <ec2-role> \
   --assume-role-policy-document '{
@@ -80,21 +83,24 @@ aws iam create-role \
     }]
   }'
 
-# Attach S3 read access to the role
+# Give the role permission to READ from S3
+# AmazonS3ReadOnlyAccess is a pre-built AWS managed policy
 aws iam attach-role-policy \
   --role-name <ec2-role> \
   --policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess
 
-# Create an instance profile and attach role (for EC2)
+# Create an instance profile container (required to attach roles to EC2)
 aws iam create-instance-profile --instance-profile-name <my-profile>
+
+# Put the role INSIDE the instance profile
 aws iam add-role-to-instance-profile \
   --instance-profile-name <my-profile> \
   --role-name <ec2-role>
 
-# List roles
+# List all IAM roles
 aws iam list-roles
 
-# Delete a role
+# Delete a role (detach all policies first)
 aws iam delete-role --role-name <ec2-role>
 ```
 
@@ -103,30 +109,30 @@ aws iam delete-role --role-name <ec2-role>
 ## Policies
 
 ```bash
-# Create a custom policy from a JSON file
+# Create a custom permission policy from a JSON file you write
 aws iam create-policy \
   --policy-name <my-custom-policy> \
   --policy-document file://policy.json
 
-# List all managed policies you created
+# List only the custom policies YOU created (not AWS managed ones)
 aws iam list-policies --scope Local
 
-# Attach a policy to a user
+# Attach your custom policy directly to a specific user
 aws iam attach-user-policy \
   --user-name <username> \
   --policy-arn arn:aws:iam::<account-id>:policy/<my-custom-policy>
 
-# Detach a policy from a user
+# Remove a policy from a user
 aws iam detach-user-policy \
   --user-name <username> \
   --policy-arn arn:aws:iam::<account-id>:policy/<my-custom-policy>
 
-# Common managed policy ARNs:
-# AdministratorAccess:     arn:aws:iam::aws:policy/AdministratorAccess
-# ReadOnlyAccess:          arn:aws:iam::aws:policy/ReadOnlyAccess
-# AmazonS3FullAccess:      arn:aws:iam::aws:policy/AmazonS3FullAccess
-# AmazonEC2FullAccess:     arn:aws:iam::aws:policy/AmazonEC2FullAccess
-# AWSLambdaFullAccess:     arn:aws:iam::aws:policy/AWSLambdaFullAccess
+# ── Commonly Used AWS Managed Policy ARNs ──────────────────────────────
+# Full admin access:       arn:aws:iam::aws:policy/AdministratorAccess
+# Read-only everything:   arn:aws:iam::aws:policy/ReadOnlyAccess
+# S3 full control:        arn:aws:iam::aws:policy/AmazonS3FullAccess
+# EC2 full control:       arn:aws:iam::aws:policy/AmazonEC2FullAccess
+# Lambda full control:    arn:aws:iam::aws:policy/AWSLambdaFullAccess
 ```
 
 ---
@@ -134,19 +140,20 @@ aws iam detach-user-policy \
 ## Access Keys
 
 ```bash
-# Create access keys for a user (for CLI/SDK use)
+# Create CLI/SDK access keys for a user
+# SAVE the SecretAccessKey — it is shown ONLY ONCE!
 aws iam create-access-key --user-name <username>
 
-# List access keys for a user
+# List existing access keys for a user (shows IDs but NOT secret keys)
 aws iam list-access-keys --user-name <username>
 
-# Deactivate an access key
+# Temporarily disable a key without deleting it (useful during rotation)
 aws iam update-access-key \
   --user-name <username> \
   --access-key-id <AKIA...> \
   --status Inactive
 
-# Delete an access key
+# Permanently delete an access key
 aws iam delete-access-key \
   --user-name <username> \
   --access-key-id <AKIA...>

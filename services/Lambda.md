@@ -18,7 +18,8 @@
 ## IAM Role for Lambda
 
 ```bash
-# Create an execution role for Lambda
+# Create an IAM role that Lambda functions will "wear" to get permissions
+# The trust policy says: "Lambda service is allowed to assume this role"
 aws iam create-role \
   --role-name lambda-execution-role \
   --assume-role-policy-document '{
@@ -30,7 +31,8 @@ aws iam create-role \
     }]
   }'
 
-# Attach basic Lambda execution policy
+# Give the role permission to write logs to CloudWatch (basic logging)
+# AWSLambdaBasicExecutionRole is a pre-built AWS managed policy
 aws iam attach-role-policy \
   --role-name lambda-execution-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
@@ -41,7 +43,7 @@ aws iam attach-role-policy \
 ## Create Function
 
 ```bash
-# Step 1: Create your function code
+# Step 1: Write your Lambda function code (Node.js example)
 cat > index.js << 'EOF'
 exports.handler = async (event) => {
   console.log('Event:', JSON.stringify(event));
@@ -52,10 +54,13 @@ exports.handler = async (event) => {
 };
 EOF
 
-# Step 2: Zip the code
+# Step 2: Package the code into a ZIP file (required by Lambda)
 zip function.zip index.js
 
-# Step 3: Create the Lambda function (Node.js)
+# Step 3: Create the Lambda function and upload the ZIP
+# --runtime nodejs18.x: which language runtime to use
+# --handler index.handler: filename.exportedFunctionName
+# --role: the IAM role ARN the function will use (replace <account-id>)
 aws lambda create-function \
   --function-name <my-function> \
   --runtime nodejs18.x \
@@ -63,7 +68,7 @@ aws lambda create-function \
   --zip-file fileb://function.zip \
   --role arn:aws:iam::<account-id>:role/lambda-execution-role
 
-# Create a Python Lambda function
+# Create a Python Lambda function (same steps, different runtime/handler)
 zip function.zip lambda_function.py
 aws lambda create-function \
   --function-name <my-python-function> \
@@ -78,29 +83,32 @@ aws lambda create-function \
 ## Invoke & Test
 
 ```bash
-# Invoke a function synchronously
+# Invoke the function synchronously and wait for the result
+# --payload: the JSON event data sent to your function
+# response.json: the output is saved here
 aws lambda invoke \
   --function-name <my-function> \
   --payload '{"key": "value"}' \
   response.json && cat response.json
 
-# Invoke with an event file
+# Invoke using a JSON event file instead of inline JSON
 aws lambda invoke \
   --function-name <my-function> \
   --payload file://event.json \
   response.json
 
-# Invoke asynchronously (fire and forget)
+# Invoke asynchronously — fires the function and returns immediately
+# --invocation-type Event: don't wait for result (fire-and-forget)
 aws lambda invoke \
   --function-name <my-function> \
   --invocation-type Event \
   --payload '{}' \
   response.json
 
-# List all functions
+# List all Lambda functions in your account
 aws lambda list-functions
 
-# Get function configuration
+# Get the full configuration of a function (runtime, memory, timeout, etc.)
 aws lambda get-function --function-name <my-function>
 ```
 
@@ -109,22 +117,22 @@ aws lambda get-function --function-name <my-function>
 ## Update & Manage
 
 ```bash
-# Update function code
+# Deploy new code to an existing Lambda function
 zip function.zip index.js
 aws lambda update-function-code \
   --function-name <my-function> \
   --zip-file fileb://function.zip
 
-# Update timeout and memory
+# Change the timeout (max 900s = 15 min) and memory allocation (128–10240 MB)
 aws lambda update-function-configuration \
   --function-name <my-function> \
   --timeout 30 \
   --memory-size 256
 
-# Delete a function
+# Delete a Lambda function (cannot be undone)
 aws lambda delete-function --function-name <my-function>
 
-# Get CloudWatch logs for a function
+# View recent logs from CloudWatch for debugging
 aws logs filter-log-events \
   --log-group-name /aws/lambda/<my-function> \
   --start-time $(date -d '1 hour ago' +%s000)
@@ -135,7 +143,8 @@ aws logs filter-log-events \
 ## Event Triggers
 
 ```bash
-# Add S3 trigger (allow S3 to invoke Lambda)
+# Allow S3 to call (invoke) your Lambda function
+# --statement-id: a unique name for this permission entry
 aws lambda add-permission \
   --function-name <my-function> \
   --statement-id s3-trigger \
@@ -143,7 +152,7 @@ aws lambda add-permission \
   --principal s3.amazonaws.com \
   --source-arn arn:aws:s3:::<my-bucket-name>
 
-# Create S3 bucket notification
+# Tell the S3 bucket to invoke Lambda whenever a new object is uploaded
 aws s3api put-bucket-notification-configuration \
   --bucket <my-bucket-name> \
   --notification-configuration '{
@@ -153,11 +162,12 @@ aws s3api put-bucket-notification-configuration \
     }]
   }'
 
-# Create a scheduled trigger (every 5 minutes)
+# Create a scheduled trigger (like a cron job) — runs every 5 minutes
 aws events put-rule \
   --name my-schedule \
   --schedule-expression "rate(5 minutes)"
 
+# Allow EventBridge (CloudWatch Events) to invoke the Lambda
 aws lambda add-permission \
   --function-name <my-function> \
   --statement-id scheduled-event \
@@ -171,12 +181,14 @@ aws lambda add-permission \
 ## Environment Variables
 
 ```bash
-# Set environment variables
+# Set environment variables that your function code can read at runtime
+# Access in Node.js: process.env.DB_HOST
+# Access in Python: os.environ['DB_HOST']
 aws lambda update-function-configuration \
   --function-name <my-function> \
   --environment Variables='{DB_HOST=localhost,DB_PORT=5432,ENV=production}'
 
-# Get environment variables
+# View all environment variables currently set on the function
 aws lambda get-function-configuration \
   --function-name <my-function> \
   --query "Environment.Variables"
@@ -187,14 +199,14 @@ aws lambda get-function-configuration \
 ## Layers
 
 ```bash
-# Publish a Lambda layer
+# Package shared code/dependencies into a layer (reusable across functions)
 zip layer.zip nodejs/
 aws lambda publish-layer-version \
   --layer-name <my-layer> \
   --zip-file fileb://layer.zip \
   --compatible-runtimes nodejs18.x
 
-# Attach a layer to a function
+# Add a layer to an existing function (the :1 at the end is the version number)
 aws lambda update-function-configuration \
   --function-name <my-function> \
   --layers arn:aws:lambda:<region>:<account-id>:layer:<my-layer>:1

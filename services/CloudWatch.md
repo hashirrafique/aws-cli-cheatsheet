@@ -15,25 +15,27 @@
 ## Logs
 
 ```bash
-# List all log groups
+# List all CloudWatch log groups (each service creates its own group)
 aws logs describe-log-groups
 
-# Create a log group
+# Create a custom log group for your application
 aws logs create-log-group --log-group-name /my-app/logs
 
-# List log streams in a group
+# List all log streams inside a log group (each Lambda invocation = one stream)
 aws logs describe-log-streams \
   --log-group-name /aws/lambda/<my-function>
 
-# View recent log events
+# View log events (messages) from the last 1 hour
+# --start-time: Unix timestamp in milliseconds (multiply seconds by 1000)
 aws logs filter-log-events \
   --log-group-name /aws/lambda/<my-function> \
   --start-time $(date -v-1H +%s000)
 
-# Tail logs in real-time (requires aws-cli v2 + cloudwatch logs insights)
+# Continuously stream/tail new logs in real-time (like 'tail -f' on Linux)
+# Requires AWS CLI v2
 aws logs tail /aws/lambda/<my-function> --follow
 
-# Delete a log group
+# Delete a log group and all its data (cannot be undone)
 aws logs delete-log-group --log-group-name /my-app/logs
 ```
 
@@ -42,7 +44,9 @@ aws logs delete-log-group --log-group-name /my-app/logs
 ## Metrics
 
 ```bash
-# Get EC2 CPU utilization metric (last hour)
+# Get CPU utilization data points for an EC2 instance over the last hour
+# --period 300: group data into 5-minute (300 second) buckets
+# --statistics Average: calculate the average within each bucket
 aws cloudwatch get-metric-statistics \
   --namespace AWS/EC2 \
   --metric-name CPUUtilization \
@@ -52,10 +56,10 @@ aws cloudwatch get-metric-statistics \
   --period 300 \
   --statistics Average
 
-# List available metrics for EC2
+# List all available metric names for EC2 (CPU, network, disk, etc.)
 aws cloudwatch list-metrics --namespace AWS/EC2
 
-# List available metrics for S3
+# List all available metric names for S3
 aws cloudwatch list-metrics --namespace AWS/S3
 ```
 
@@ -64,7 +68,10 @@ aws cloudwatch list-metrics --namespace AWS/S3
 ## Alarms
 
 ```bash
-# Create a CPU alarm (alert when CPU > 80%)
+# Create an alarm that fires when EC2 CPU stays above 80% for 10 minutes
+# --period 300: check every 5 minutes
+# --evaluation-periods 2: must breach threshold for 2 consecutive periods
+# --alarm-actions: send notification to an SNS topic when alarm triggers
 aws cloudwatch put-metric-alarm \
   --alarm-name "HighCPU-<instance-id>" \
   --alarm-description "CPU usage above 80%" \
@@ -78,13 +85,13 @@ aws cloudwatch put-metric-alarm \
   --evaluation-periods 2 \
   --alarm-actions arn:aws:sns:<region>:<account-id>:<sns-topic>
 
-# List all alarms
+# List all alarms and their current state (OK, ALARM, INSUFFICIENT_DATA)
 aws cloudwatch describe-alarms
 
-# Get alarms in ALARM state
+# Show only alarms currently in the ALARM (triggered) state
 aws cloudwatch describe-alarms --state-value ALARM
 
-# Delete an alarm
+# Delete a specific alarm
 aws cloudwatch delete-alarms --alarm-names "HighCPU-<instance-id>"
 ```
 
@@ -93,12 +100,13 @@ aws cloudwatch delete-alarms --alarm-names "HighCPU-<instance-id>"
 ## Dashboards
 
 ```bash
-# Create a dashboard
+# Create a visual dashboard with metrics and graphs
+# dashboard.json contains the widget configuration
 aws cloudwatch put-dashboard \
   --dashboard-name MyDashboard \
   --dashboard-body file://dashboard.json
 
-# List dashboards
+# List all dashboards in your account
 aws cloudwatch list-dashboards
 
 # Delete a dashboard
